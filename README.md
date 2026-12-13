@@ -25,20 +25,24 @@ The project benchmarks six machine learning and deep learning models to identify
 
 In credit risk assessment, failing to identify a customer who will default can have significant financial consequences. Therefore, evaluating a model requires more than just measuring its overall accuracy.
 
+## 🧹 Data Preprocessing
+
+- **Feature merging:** `EDUCATION` has undocumented codes (0, 5, 6) and `MARRIAGE` has an undocumented code (0). They are merged into the documented "others" category (`EDUCATION` = 4, `MARRIAGE` = 3), so no rows are dropped.
+- **One-hot encoding:** `SEX`, `EDUCATION` and `MARRIAGE` are categories, so they are one-hot encoded (`drop_first=True`) instead of being used as integer codes that imply a false order.
+- **Feature reduction:** features with an absolute correlation above 0.9 with another feature are dropped, using the training set only. This removes `BILL_AMT2` to `BILL_AMT6`, which are near-copies of neighbouring months, leaving 21 features.
+- **Scaling and split:** stratified 80/20 train/test split and standard scaling, as before.
+
 ## 🛠️ Feature Engineering
 
-To improve the models' ability to identify high-risk customers, we engineered four custom financial behavior features from the original dataset.
+For the MLP, three financial behavior features are added to the preprocessed features.
 
 | Feature | Description | Purpose |
 |---|---|---|
 | `UTIL_RATIO_1` | Credit utilization ratio for the first billing period | Measures credit utilization relative to the available credit limit. |
 | `UTIL_RATIO_2` | Credit utilization ratio for the second billing period | Captures credit utilization patterns across billing periods. |
-| `PAY_TO_BILL_1` | Payment-to-bill ratio | Measures payments relative to the outstanding bill amount. |
-| `AMT_OWED_1` | Outstanding debt estimate | Estimates the difference between the bill amount and payment amount. |
+| `PAY_TO_BILL_1` | Payment-to-bill ratio | Measures payments relative to the outstanding bill amount. When there is no bill (zero or negative), the ratio is set to 1; it is capped at 2. |
 
-These features help capture customer financial behavior and provide additional information that may improve default risk classification.
-
-**Note:** The exact feature formulas and handling of zero denominators should match the implementation in the Jupyter notebook.
+`AMT_OWED_1` (bill minus payment) was removed because it is 0.98 correlated with `BILL_AMT1` and adds no new information.
 
 ## 🏆 Model Benchmarking Summary
 
@@ -46,22 +50,23 @@ Six different model architectures were trained and evaluated. The following tabl
 
 | Model | ROC-AUC | PR-AUC | Default Recall | Default Precision | Default F1-Score | Accuracy |
 |---|---:|---:|---:|---:|---:|---:|
-| **LightGBM Classifier** | **0.7757** | **0.5541** | 0.6100 | 0.4700 | 0.5300 | 76.00% |
-| **Random Forest** | 0.7735 | 0.5494 | 0.5600 | 0.5200 | 0.5400 | **79.00%** |
-| **XGBoost Classifier** | 0.7753 | 0.5477 | 0.6096 | 0.4753 | 0.5342 | 76.48% |
-| **Multi-Layer Perceptron (MLP)** | 0.7731 | 0.5448 | 0.5900 | 0.4700 | 0.5300 | 76.00% |
-| **Decision Tree** | 0.7571 | 0.5116 | 0.5516 | 0.4841 | 0.5157 | 77.08% |
-| **Logistic Regression** | 0.7081 | 0.4904 | **0.6202** | 0.3672 | 0.4613 | 67.97% |
+| **Random Forest** | **0.7760** | **0.5543** | 0.5901 | **0.5010** | **0.5419** | **77.93%** |
+| **XGBoost Classifier** | 0.7739 | 0.5537 | 0.6209 | 0.4766 | 0.5393 | 76.53% |
+| **LightGBM Classifier** | 0.7742 | 0.5485 | 0.6051 | 0.4718 | 0.5302 | 76.28% |
+| **Multi-Layer Perceptron (MLP)** | 0.7718 | 0.5426 | 0.6142 | 0.4602 | 0.5261 | 75.53% |
+| **Decision Tree** | 0.7564 | 0.5113 | 0.5516 | 0.4841 | 0.5157 | 77.08% |
+| **Logistic Regression** | 0.7093 | 0.4902 | **0.6300** | 0.3706 | 0.4666 | 68.15% |
+
+All models are evaluated on the same 6,000-client test set with a 0.5 classification threshold.
 
 ### 🔑 Key Takeaways
 
-1. **LightGBM achieved the highest reported PR-AUC:** With a PR-AUC of 0.5541, it demonstrated the strongest overall performance among the evaluated models according to this metric.
-2. **XGBoost delivered competitive performance:** It achieved a ROC-AUC of 0.7753 and a PR-AUC of 0.5477, making it a strong alternative to LightGBM.
-3. **Random Forest achieved the highest reported accuracy:** Its accuracy of 79.00% was higher than that of the other evaluated models, although its default recall was lower than that of LightGBM and XGBoost.
-4. **Logistic Regression achieved the highest reported default recall:** With a recall of 0.6202, it identified the largest proportion of actual default cases among the evaluated models, but its precision was comparatively low.
-5. **Metric selection depends on business objectives:** A model with higher accuracy does not necessarily identify more defaulting customers. PR-AUC, recall, and precision provide additional insight into the trade-offs involved in credit risk prediction.
-
-*Note: Verify the reported metrics against the notebook's evaluation outputs before publication. Ensure all models were evaluated on the same test set and that recall, precision, F1-score, and accuracy correspond to the same classification thresholds.*
+1. **Random Forest achieved the highest PR-AUC and ROC-AUC:** PR-AUC 0.5543 and ROC-AUC 0.7760, with the best precision, F1-score and accuracy as well.
+2. **XGBoost is effectively tied:** PR-AUC 0.5537 (0.0006 lower) with higher default recall (0.6209), making it an equally strong choice when catching more defaulters matters more.
+3. **The tree ensembles and the MLP are close:** LightGBM, XGBoost, Random Forest and the MLP all fall within about 0.012 PR-AUC of each other.
+4. **Logistic Regression achieved the highest default recall:** With a recall of 0.6300 it catches the largest share of defaulters, but its precision (0.3706) is the lowest, so it raises many false alarms.
+5. **The preprocessing changes keep performance at the same level with fewer features:** merging, one-hot encoding and removing five correlated bill columns changed every model's ROC-AUC and PR-AUC by less than 0.007, while making the inputs cleaner and smaller.
+6. **Metric selection depends on business objectives:** A model with higher accuracy does not necessarily identify more defaulting customers. PR-AUC, recall, and precision provide additional insight into the trade-offs involved in credit risk prediction.
 
 ## ⚙️ Technologies Used
 
@@ -78,7 +83,7 @@ Six different model architectures were trained and evaluated. The following tabl
 
 1. **Data Loading:** Load the UCI credit card default dataset.
 2. **Exploratory Data Analysis:** Analyze customer demographics, repayment history, financial attributes, and target distribution.
-3. **Data Preprocessing:** Prepare features, handle data quality issues, and create training and testing datasets.
+3. **Data Preprocessing:** Merge undocumented category codes, one-hot encode categorical features, remove highly correlated features, and create training and testing datasets.
 4. **Feature Engineering:** Derive additional financial behavior metrics from billing and payment information.
 5. **Model Training:** Train six machine learning and deep learning models.
 6. **Model Evaluation:** Compare models using ROC-AUC, PR-AUC, recall, precision, F1-score, and accuracy.
